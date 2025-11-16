@@ -1,0 +1,95 @@
+@charset "UTF-8";
+
+:root {
+	--base-start: #fffb0b;
+	--base-stop: #ff6666;
+	--base-connect: #4ad36d;
+	--base-disconnect: #f3d8a6;
+	--text-color: #fff;
+	--background-color: #1e1e1e;
+	--btn-color-all: var(--text-color);
+	--btn-bgcolor-all: var(--background-color);
+}
+
+html,
+body { margin: 2px 0 0 2px; padding: 0; }
+html { background: var(--background-color); color: var(--text-color); }
+.grid { display: grid; grid-template-rows: auto 16px;}
+.flex { display: flex; gap: 4px;}
+
+
+#streamStatus,
+#status,
+#notification{
+	--state-live: #ff0000;
+	font-weight: bold;
+}
+
+/* .connected { background: #265c26; color: #a6f3a6; }
+.disconnected { background: #5c2626; color: #f3a6a6; } */
+
+.live {color: var(--state-live)}
+.offline {color: hsl(from var(--state-live) h s 30% )}
+.hide { display: none; }
+
+#startStream      {--btn-color: #fffb0b;}
+#stopStream       {--btn-color: #ff6666;}
+#toggleStream	  {--btn-color: #fffb0b; &.active {--btn-color: #ff6666;}}
+#toggleStudioMode {--btn-color: #00bfff;}
+#connect          {--btn-color: #4ad36d;}
+#disconnect       {--btn-color: #f3d8a6;}
+#toggleConnect	  {--btn-color: #4ad36d; &.connected {--btn-color: #f3d8a6;}}
+
+.btn-cancel { --btn-color: red; }
+.btn-ok { --btn-color: blue; }
+.btn {
+	font-size: 10px;
+	font-weight: bold;
+	color: var(--btn-color, var(--btn-color-all));
+	background: transparent;
+	border: solid 2px var(--btn-color, var(--btn-color-all));;
+	border-radius: 4px;
+	transition: color, background;
+	transition-delay: 100ms;
+	transition-duration: 200ms;
+	min-width: 6rem;
+	white-space: nowrap;
+	height: fit-content;
+	padding: 2px 6px;
+
+	&:hover,
+	&.active {
+		color : var(--btn-bgcolor, var(--btn-bgcolor-all));
+		background: var(--btn-color, var(--btn-color-all));
+	}
+	&.active:hover {
+		color : var(--btn-bgcolor, var(--btn-bgcolor-all));
+		background: hsl(from var(--btn-color, var(--btn-color-all)) h s 80%);
+	}
+}
+#profileInput {
+	color: var(--btn-color, var(--btn-color-all));
+	background: transparent;
+	border: solid 2px var(--btn-color, var(--btn-color-all));;
+	border-radius: 4px;
+	&:active,
+	&:focus-visible {
+		outline-color: transparent;
+
+	}
+}
+
+/* button {
+	margin-top: 4px;
+	padding: 6px;
+	border: none;
+	border-radius: 6px;
+	background: #2a2a2a;
+	color: #fff;
+	font-weight: bold;
+	cursor: pointer;
+	transition: background 0.2s;
+
+
+	&:nth-child(n + 1) { margin-left: 4px; }
+} */

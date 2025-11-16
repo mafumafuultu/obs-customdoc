@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+	<meta charset="UTF-8">
+	<title>OBS Control Dock</title>
+	<link rel="stylesheet" href="control.css">
+	<script src="https://cdn.jsdelivr.net/npm/obs-websocket-js"></script>
+</head>
+
+<body class="grid">
+	<div class="flex">
+		<!-- <button id="startStream" class="btn">配信開始</button>
+		<button id="stopStream" class="btn">配信停止</button> -->
+		<button id="toggleStream" class="btn">配信開始</button>
+		<button id="toggleStudioMode" class="btn">スタジオモード</button>
+		<button id="toggleConnect" class="btn">接続</button>
+		<!-- <span id="profileInput"></span> -->
+		<!-- <select name="profileSelect" id="profileSelect"></select> -->
+	</div>
+	<div class="flex">
+		<span id="streamStatus" class="offline">○ ON AIR</span>
+		<span id="status" class="disconnected">🟡</span>
+		<span id="notification" class="notice"></span>
+	</div>
+
+<!-- <div id="status" class="disconnected">未接続</div> -->
+<script>
+	const ID = id => document.getElementById(id);
+	const obs = new OBSWebSocket();
+	const statusEl = ID('status');
+	const streamEl = ID('streamStatus');
+	const notificationEl = ID('notification');
+
+	//#region btns
+	const toggleStudioModeBtn = ID('toggleStudioMode');
+	const toggleStreamBtn = ID('toggleStream');
+	const toggleConnectBtn = ID('toggleConnect');
+
+	//#endregion
+	const WS_URL = 'ws://localhost:4455';
+	const WS_PASSWORD = 'iNylK7NNlbb0Muv7';
+	let manuallyDisconnected = false;
+	let retrying = false;
+
+	//#region ステータス更系
+	function notify(text = '') { notificationEl.textContent = text; }
+	function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+	function set_stream_status(isLive = false) {
+		if (isLive) {
+			streamEl.textContent = "◉ ON AIR";
+			streamEl.className = "live";
+			toggleStreamBtn.classList.add('active');
+			toggleStreamBtn.textContent = "配信停止";
+		} else {
+			streamEl.textContent = "○ ON AIR";
+			streamEl.className = "offline";
+			toggleStreamBtn.classList.remove('active');
+			toggleStreamBtn.textContent = "配信開始";
+		}
+	}
+
+	function set_connect_status(connect = false) {
+		if (connect) {
+			toggleConnectBtn.classList.add('connected');
+			toggleConnectBtn.textContent = "切断";
+		} else {
+			toggleConnectBtn.classList.remove('connected');
+			toggleConnectBtn.textContent = "接続";
+		}
+	}
+	function set_studio_mode_status(isStudio = false) {
+		isStudio
+			? toggleStudioModeBtn.classList.add('active')
+			: toggleStudioModeBtn.classList.remove('active');
+	}
+	//#endregion
+
+	// 接続処理
+	async function connectOBS() {
+		try {
+			await obs.connect(WS_URL, WS_PASSWORD);
+			setStatus('🟢', 'connected');
+			set_connect_status(true);
+			manuallyDisconnected = false;
+			retrying = false;
+			notify('');
+			checkStreamStatus();
+		} catch (err) {
+			throw err;
+		}
+	}
+
+	// リトライ処理
+	async function connectWithRetry() {
+		if (retrying || manuallyDisconnected) return;
+		retrying = true;
+
+		while (!manuallyDisconnected) {
+			for (let attempt = 1; attempt <= 10; attempt++) {
+				try {
+					notify(`接続中... (${attempt}/10)`);
+					await connectOBS();
+					notify('');
+					return;
+				} catch (err) {
+					console.warn(`接続失敗 (${attempt}/10):`, err.message);
+					notify(`接続失敗 (${attempt}/10)`);
+					setStatus(`❌`, 'disconnected');
+					await new Promise(r => setTimeout(r, 1000));
+				}
+			}
+			// 10回失敗
+			notify('⚠️ 5秒後に再試行します。');
+			await new Promise(r => setTimeout(r, 5000));
+		}
+	}
+
+	// 配信ステータス取得
+	async function checkStreamStatus() {
+		try {
+			const {outputActive} = await obs.call('GetStreamStatus');
+			set_stream_status(res.outputActive);
+		} catch (err) {console.warn('配信ステータス取得失敗:', err);}
+	}
+
+	async function getProfiles() {
+		try {
+			const {currentProfileName, profiles} = await obs.call('GetProfileList');
+			ID('profileInput').textContent = currentProfileName;
+			ID('profileSelect').innerHTML = profiles.map(profile => {
+				const selected = profile === currentProfileName ? 'selected' : '';
+				return `<option value="${profile}" ${selected}>${profile}</option>`;
+			}).join('');
+		} catch (err) {
+			console.error('Error getting streaming profiles:', err);
+		}
+	}
+
+	toggleConnectBtn.onclick = async () => {
+		if (statusEl.classList.contains('connected')) {
+			// 切断
+			manuallyDisconnected = true;
+			retrying = false;
+			try {
+				await obs.disconnect();
+				setStatus('🟡', 'disconnected');
+				set_stream_status();
+				notify('Not reconnect');
+				set_connect_status();
+			} catch (e) {}
+		} else {
+			// 接続
+			manuallyDisconnected = false;
+			retrying = false;
+			try {
+				await connectWithRetry();
+			} catch (err) {
+				console.error('Connection failed:', err);
+				setStatus('🟠', 'disconnected');
+				notify(err.message);
+				set_connect_status();
+			}
+		}
+	};
+
+	// スタジオモード切替
+	toggleStudioModeBtn.onclick = async () => {
+		try {
+			const {studioModeEnabled} = await obs.call('GetStudioModeEnabled');
+			const newStatus = !studioModeEnabled;
+			await obs.call('SetStudioModeEnabled', { 'studioModeEnabled': newStatus });
+			set_studio_mode_status(newStatus);
+		} catch (err) {
+			notify('⚠️ スタジオモード切替エラー: ' + err.message);
+		}
+	};
+
+	toggleStreamBtn.onclick = async () => {
+		try {
+			const {outputActive} = await obs.call('GetStreamStatus');
+			var opt = outputActive
+				? {func: 'StopStream', msg: '⚠️ 停止エラー: '}
+				: {func: 'StartStream', msg: '⚠️ 開始エラー: '}
+			try { await obs.call(opt.func); } catch (e) { notify(opt.msg + e.message); }
+		} catch (err) {
+			notify('⚠️ 配信切替エラー: ' + err.message);
+		}
+	};
+	// イベント監視（切断・再接続など）
+	// 状態変化を監視
+
+
+	obs.on('StreamStateChanged', data => {
+		set_stream_status(data.outputActive);
+	});
+
+	obs.on('ConnectionClosed', async () => {
+		setStatus('⚠️', 'disconnected');
+		set_stream_status();
+		if (!manuallyDisconnected) {
+			notify(' 切断 再接続を試みます...');
+			connectWithRetry();
+		}
+	});
+
+	obs.on('ConnectionError', () => {
+		setStatus('⚠️ エラー', 'disconnected');
+		set_stream_status();
+		if (!manuallyDisconnected) connectWithRetry();
+	});
+
+	async function initialize() {
+
+		set_stream_status();
+		set_connect_status();
+		connectWithRetry()
+		.then(async () => {
+			let {studioModeEnabled} = await obs.call('GetStudioModeEnabled');
+			set_studio_mode_status(studioModeEnabled);
+			// await getProfiles();
+		});
+	}
+	initialize();
+
+</script>
+</body>
+
+</html>
